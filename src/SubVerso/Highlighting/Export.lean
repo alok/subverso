@@ -41,6 +41,7 @@ inductive MessageContents where
   | term : Key → MessageContents
   | trace (cls : Name) (msg : Key) (children : Array Key) (collapsed : Bool) : MessageContents
   | append : Array Key → MessageContents
+  | widget (javascriptHash : Nat) (props : String) (alt : Key) : MessageContents
 deriving Repr, Inhabited, BEq, Hashable, ToJson, FromJson, Inhabited
 
 inductive Highlighted where
@@ -138,6 +139,7 @@ mutual
         pure (.trace cls msg children c)
       | .term hl => .term <$> hl.export
       | .goal g => .goal <$> g.export
+      | .widget hash props alt => .widget hash props <$> alt.export
     if let some k := (← get).messageContentsKeys.get? txt then
       return k
     else
@@ -210,6 +212,7 @@ mutual
       return .trace cls (← data.toMessageContents msg) (← children.mapM data.toMessageContents) collapsed
     | .term e => .term <$> data.toHighlighted e
     | .goal g => .goal <$> data.toGoal g
+    | .widget hash props alt => .widget hash props <$> data.toMessageContents alt
 
   partial def Export.toGoal (data : Export) (key : Key) : Except String (Highlighted.Goal Highlighting.Highlighted) := do
     let some g := data.goals.get? key
