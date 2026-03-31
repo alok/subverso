@@ -839,7 +839,14 @@ where
               let child ← Lean.Widget.msgToInteractive x.val true
               convert child
           return .trace cls msg children collapsed)
-        (onWidget := fun _wi alt => convert alt)
+        (onWidget := fun wi alt => do
+          let alt ← convert alt
+          -- Evaluate the widget props with an empty RPC object store.
+          -- Serializable widgets (most of them) will produce valid JSON;
+          -- widgets that rely on RPC references will have stale refs, but
+          -- the alt text is always available as fallback.
+          let (props, _store) := wi.props.run {}
+          return .widget wi.javascriptHash.toNat props.compress alt)
 end Compat
 
 partial def openUntil (pos : Lean.Position) : HighlightM Unit := do

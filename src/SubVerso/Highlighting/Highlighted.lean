@@ -293,6 +293,10 @@ inductive Highlighted.MessageContents (expr) where
   | term : expr → MessageContents expr
   | trace (cls : Name) (msg : MessageContents expr) (children : Array (MessageContents expr)) (collapsed : Bool) : MessageContents expr
   | append : Array (MessageContents expr) → MessageContents expr
+  /-- A user widget message. `javascriptHash` identifies the `@[widget_module]`,
+  `props` is the JSON-encoded arguments for the React component (as a string),
+  and `alt` is the fallback content for non-interactive environments. -/
+  | widget (javascriptHash : Nat) (props : String) (alt : MessageContents expr) : MessageContents expr
 deriving Repr, Inhabited, BEq, Hashable, ToJson, FromJson
 
 open Highlighted MessageContents in
@@ -310,6 +314,9 @@ where
     | .append ms =>
       have : Quote (MessageContents expr) := ⟨q⟩
       mkCApp ``append #[quote ms]
+    | .widget hash props alt =>
+      have : Quote (MessageContents expr) := ⟨q⟩
+      mkCApp ``MessageContents.widget #[quote hash, quote props, q alt]
 
 open Highlighted in
 inductive Highlighted where
@@ -642,6 +649,7 @@ partial def MessageContents.toString (expandTraces : List Name := []) : MessageC
   | .append xs => xs.foldl (init := "") (fun str msg => str ++ msg.toString expandTraces)
   | .term hl => hl.toString
   | .text s => s
+  | .widget _hash _props alt => alt.toString expandTraces
 where
   indentString (s : String) : String :=
     "\n".intercalate <| s.splitOn "\n" |>.map (fun l => if l.any (!·.isWhitespace : Char → Bool) then "  " ++ l else l)
@@ -657,7 +665,7 @@ partial def MessageContents.startAt (pattern : String) (txt : MessageContents ex
   while !todo.isEmpty do
     match todo with
     | [] => break
-    | .trace .. :: todo' | .goal .. :: todo' | .term .. :: todo' => todo := todo'
+    | .trace .. :: todo' | .goal .. :: todo' | .term .. :: todo' | .widget .. :: todo' => todo := todo'
     | .text s :: todo' =>
       if strict then
         if s.startsWith (pat.take s.length) then
@@ -702,7 +710,7 @@ partial def MessageContents.stopAt (pattern : String) (txt : MessageContents exp
   while !todo.isEmpty do
     match todo with
     | [] => break
-    | .trace .. :: todo' | .goal .. :: todo' | .term .. :: todo' => todo := todo'
+    | .trace .. :: todo' | .goal .. :: todo' | .term .. :: todo' | .widget .. :: todo' => todo := todo'
     | .text s :: todo' =>
       if strict then
         if s.endsWith (Compat.String.takeRight pat s.length) then
